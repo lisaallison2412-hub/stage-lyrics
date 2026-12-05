@@ -51,6 +51,8 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--mut);font-size:14px;mi
 .pv{position:relative;flex:1;overflow-y:auto;padding:12px 5vw 70vh;-webkit-overflow-scrolling:touch}
 .lyr{white-space:pre-wrap;overflow-wrap:anywhere}
 .lyr.mono{font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
+.tab{white-space:pre;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace;font-size:.62em;line-height:1.25;overflow-x:auto;color:#e6e6e6}
+.ch.tab{color:#ffc24d;font-weight:700}
 .ch{color:#ffc24d;font-weight:700;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
 .sec{color:#ff6b9a;font-size:.6em;font-weight:700;margin-top:.6em}
 .gap{height:.6em}
@@ -115,6 +117,7 @@ const IDX={C:0,'B#':0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,Fb:4,F:5,'E#':5,'F#':6,Gb:
 const CH=/^\(?[A-G][#b]?(m|maj|min|dim|aug|sus|add|M)?[0-9]*(sus[24]?|add[0-9]+|m?7|b5|#5|b9|#9|#11)*(\/[A-G][#b]?)?\)?[,]?$/;
 const tok=t=>CH.test(t)||/^(\||\|\||-+|—+|x[0-9]+|N\.?C\.?|%|\/|,)$/i.test(t);
 const isChordLine=l=>{const t=l.trim().split(/\s+/);return t.some(x=>CH.test(x))&&t.every(tok)};
+const isTab=l=>/^\s*[eBGDAE]\s?\|[-0-9|hpbrsx\/\\~()<> ]*$/.test(l);
 const SEC=/^\s*(\[[^\]]+\]|\{[^}]+\}|(verse|chorus|bridge|intro|outro|solo|pre-?chorus|instrumental|tag|interlude|refrain|middle)\b[^a-z]*\d*\s*:?)\s*$/i;
 const tx=(l,n)=>n?l.replace(/\S+/g,t=>CH.test(t)?t.replace(/[A-G][#b]?/g,r=>NOTES[((IDX[r]??0)+n+120)%12]):t):l;
 function pairs(cl,ly){const pos=[];cl.replace(/\S+/g,(t,i)=>{pos.push([i,t]);return t});
@@ -131,6 +134,8 @@ function lyrics(text,n,showCh){const L=String(text||'').split(/\r?\n/);let h='';
   for(let i=0;i<L.length;i++){const l=L[i];
     if(!l.trim()){h+='<div class=gap></div>';continue}
     if(SEC.test(l)){h+=`<div class=sec>${esc(l.trim().replace(/^[\[{]|[\]}]$/g,'').replace(/:$/,''))}</div>`;continue}
+    if(isTab(l)){if(showCh)h+=`<div class=tab>${esc(l)}</div>`;continue}
+    if(isChordLine(l)&&isTab(L[i+1]||'')){if(showCh)h+=`<div class="ch tab">${esc(l.replace(/\s+$/,''))}</div>`;continue}
     if(isChordLine(l)){const nx=L[i+1];
       if(nx&&nx.trim()&&!SEC.test(nx)&&!isChordLine(nx)&&!/\[[A-G][^\]]*\]/.test(nx)){h+=row(pairs(l,nx),n,showCh);i++}
       else if(showCh)h+=`<div class=ch>${esc(tx(l.trim(),n))}</div>`;continue}
