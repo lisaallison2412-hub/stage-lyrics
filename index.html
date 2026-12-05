@@ -77,7 +77,7 @@ body{font-size:21px}.row{min-height:68px}.row .s{font-size:17px}.hint{font-size:
 <main><div id="note" class="note"></div><div id="app"><h1>Stage Lyrics</h1><p class="hint">Loading your songs…</p></div></main>
 <div id="play" class="play" hidden>
  <div class="pb one"><button id="x" aria-label="Close">✕</button><button hidden id="pr" aria-label="Previous song">‹</button><span class="grp"><button id="sm" aria-label="Slower">−</button><span class="spd" id="sp"></span><button id="spp" aria-label="Faster">+</button></span><span class="grp"><button id="fm" aria-label="Smaller text">A−</button><button id="fp" aria-label="Bigger text">A+</button></span><button hidden id="nx" aria-label="Next song">›</button><button id="go2" class="gob" aria-label="Play or pause">▶</button><button id="more" aria-label="More options">⋯</button><button id="go" hidden>▶</button></div>
- <div class="tray" id="tray" hidden><label class="up rec">● Record clip<input type=file id=fV2 accept="video/*" capture="user" hidden></label><label class="up">Attach audio/video<input type=file id=fR2 accept="audio/*,video/*" hidden></label><button id="tch">Chords: on</button><button id="fit">Match song length</button><button id="trm">Key −</button><button id="trp">Key +</button><button id="pd">✓ Practiced today</button><button id="rc" hidden>Recording</button><a id="rl" hidden target="_blank" rel="noopener" style="color:#fff;align-self:center;padding:10px">Open recording link ↗</a><button id="ed">Edit song</button><div id="rcp" style="width:100%"></div><span class="hint" id="wl"></span></div>
+ <div class="tray" id="tray" hidden><label class="up rec">● Record clip<input type=file id=fV2 accept="video/*" capture="user" hidden></label><label class="up">Attach audio/video<input type=file id=fR2 accept="audio/*,video/*" hidden></label><button id="tch">Chords: on</button><button id="fit">Match song length</button><span class="grp" style="color:#fff;align-items:center">Intro/repeat hold <button id="wm">−</button><b id="wv" style="min-width:3em;text-align:center"></b><button id="wp">+</button></span><button id="trm">Key −</button><button id="trp">Key +</button><button id="pd">✓ Practiced today</button><button id="rc" hidden>Recording</button><a id="rl" hidden target="_blank" rel="noopener" style="color:#fff;align-self:center;padding:10px">Open recording link ↗</a><button id="ed">Edit song</button><div id="rcp" style="width:100%"></div><span class="hint" id="wl"></span></div>
  <div id="teachmsg" hidden style="background:#e0245e;color:#fff;padding:12px 14px;font-weight:700;font-size:17px"></div><div class="pv" id="pv"><div class="pt2"><b id="pT"></b> <small id="pS"></small></div><div id="lyr" class="lyr"></div><div class="end" id="end"></div></div>
  
 </div>
@@ -275,7 +275,7 @@ const showBeat=()=>{};
 const timed=()=>false;
 let T0=0;
 const autoPx=()=>{const s=song();return s.dur&&!s.speedSet?Math.max(4,$('#lyr').offsetHeight/s.dur):null};
-const showSpd=()=>{const s=song();if(timed()){$('#sp').textContent='Your timing'+((s.rate||1)!==1?' ×'+(s.rate).toFixed(2):'');$('#fit').hidden=true;return}if(beat()){$('#sp').textContent='♩ '+s.bpm;$('#fit').hidden=true;return}$('#sp').textContent=autoPx()?'Auto '+fmt(s.dur):'Speed '+lvl();$('#fit').hidden=true};
+const showSpd=()=>{const s=song();if($('#wv'))$('#wv').textContent=(s.wait??(/^\s*\[?intro/i.test(s.text||'')?8:0))+'s';if(timed()){$('#sp').textContent='Your timing'+((s.rate||1)!==1?' ×'+(s.rate).toFixed(2):'');$('#fit').hidden=true;return}if(beat()){$('#sp').textContent='♩ '+s.bpm;$('#fit').hidden=true;return}$('#sp').textContent=autoPx()?'Auto '+fmt(s.dur):'Speed '+lvl();$('#fit').hidden=true};
 function speed(d){const id=P.list[P.i],s=S.songs[id];if(!s)return;if(timed()){s.rate=Math.round(((s.rate||1)+d*.02)*100)/100;showSpd();putSoon('songs',id);return}if(beat()){s.bpm=Math.max(30,s.bpm+d*2);showSpd();putSoon('songs',id);return}const a=autoPx();if(a){s.speed=Math.round(a/(.05*prefs.font*1.35))}s.speedSet=true;s.speed=Math.min(30,Math.max(1,lvl()+d));showSpd();putSoon('songs',id)}
 function tick(t){if(!P.on)return;const dt=Math.min(.1,(t-(P.last||t))/1000);P.last=t;
   if(timed()){const s=song(),r=s.rate||1;P.el=(P.el||0)+dt;const t=P.el*r,ls=s.times.slice(1,-1),end=s.times[s.times.length-1];
@@ -284,9 +284,13 @@ function tick(t){if(!P.on)return;const dt=Math.min(.1,(t-(P.last||t))/1000);P.la
   if(beat()){const s=song();P.line+=dt*s.bpm/60/(s.bpl||8);
     if(P.line<0)$('#sp').textContent='Count-in '+Math.ceil(-P.line*(s.bpl||8));else if(/^C/.test($('#sp').textContent))showSpd();
     if(place())return;requestAnimationFrame(tick);return}
+  if(!P.held){P.held=new Set();}
+  if(!(P.hold>0)){const y=pv.scrollTop+pv.clientHeight*.12;for(const r of document.querySelectorAll('#lyr>.ch')){if(P.held.has(r))continue;if(r.offsetTop>y)break;P.held.add(r);if(/x\s*\d/i.test(r.textContent)&&pv.scrollTop>5){P.hold=waitOf()}}}
+  if(P.hold>0){P.hold-=dt;$('#sp').textContent='Hold '+Math.ceil(Math.max(0,P.hold));if(P.hold<=0)showSpd();requestAnimationFrame(tick);return}
   P.acc+=(autoPx()??lvl()*.05*prefs.font*1.35)*dt;const k=Math.floor(P.acc);if(k){P.acc-=k;pv.scrollTop+=k}
   if(pv.scrollTop+pv.clientHeight>=pv.scrollHeight-2)return stop();requestAnimationFrame(tick)}
-function start(){P.on=true;P.last=0;P.acc=0;go.textContent='❚❚';$('#go2').textContent='❚❚';$('#play').classList.add('on');requestAnimationFrame(tick)}
+const waitOf=()=>{const s=song();return s.wait??(/^\s*\[?intro/i.test(s.text||'')?8:0)};
+function start(){if(pv.scrollTop<5){P.held=new Set();P.hold=waitOf()}P.on=true;P.last=0;P.acc=0;go.textContent='❚❚';$('#go2').textContent='❚❚';$('#play').classList.add('on');requestAnimationFrame(tick)}
 function stop(){P.on=false;go.textContent='▶';$('#go2').textContent='▶';$('#play').classList.remove('on')}
 const toggle=()=>P.on?stop():start();
 async function lock(){try{P.lock=await navigator.wakeLock.request('screen');$('#wl').textContent='Screen stays on'}catch(e){$('#wl').textContent='Tip: set Auto-Lock to Never before a gig'}}
@@ -300,6 +304,9 @@ on('#pS',()=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;const el=$('#pS');
   const i=$('#capin');i.value=s.capo||'';i.focus();i.select();
   const done=()=>{s.capo=i.value.trim();put('songs',id,{...s});load()};
   $('#capok').addEventListener('click',e=>{e.stopPropagation();done()});i.addEventListener('click',e=>e.stopPropagation());i.addEventListener('keydown',e=>{if(e.key==='Enter')done()})});
+const showW=()=>{$('#wv').textContent=waitOf()+'s'};
+const wAdj=k=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;s.wait=Math.max(0,Math.min(60,waitOf()+k));showW();put('songs',id,{...s})};
+on('#wm',()=>wAdj(-2));on('#wp',()=>wAdj(2));
 on('#x',close);on('#go',toggle);on('#go2',()=>{if(P.teach){P.teach=null;$('#teachmsg').hidden=true;load();return}toggle()});on('#sm',()=>speed(-1));on('#spp',()=>speed(1));on('#pr',()=>step(-1));on('#nx',()=>step(1));
 on('#fm',()=>font(-2));on('#fp',()=>font(2));on('#more',()=>{$('#tray').hidden=!$('#tray').hidden});
 on('#fit',()=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;s.speedSet=false;showSpd();putSoon('songs',id)});
