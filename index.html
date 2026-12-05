@@ -336,7 +336,9 @@ on('#fm',()=>font(-2));on('#fp',()=>font(2));on('#more',()=>{$('#tray').hidden=!
 on('#fit',()=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;s.speedSet=false;showSpd();putSoon('songs',id)});
 on('#tch',()=>{prefs.chords=!prefs.chords;saveP();load()});on('#trm',()=>shift(-1));on('#trp',()=>shift(1));
 on('#pd',()=>{markPracticed(P.list[P.i]);$('#pd').textContent='✓ Logged';setTimeout(()=>$('#pd').textContent='✓ Practiced today',1500)});
-on('#rc',()=>{const s=song();$('#rcp').innerHTML=$('#rcp').innerHTML?'':(s.rec?media(s.rec):'')});
+on('#rc',()=>{const s=song();$('#rcp').innerHTML=$('#rcp').innerHTML?'':(s.rec?media(s.rec)+'<button id=delrec style="margin-top:8px;background:#3a1020;border-color:#e0245e;color:#fff">🗑 Delete recording</button>':'');
+  const b=$('#delrec');if(b)b.addEventListener('click',e=>{e.stopPropagation();if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Tap again to delete';return}
+    const id=P.list[P.i],x=S.songs[id];const rid=x.rec&&x.rec.id;delete x.rec;put('songs',id,{...x});try{rid&&assets&&assets.delete(rid)}catch(e){}$('#rcp').innerHTML='';$('#rc').hidden=true;$('#wl').textContent='Recording deleted.'})});
 on('#ed',()=>{const id=P.list[P.i];close();view={n:'edit',id,from:view};render();scrollTo(0,0)});
 pv.addEventListener('click',e=>{if(P.teach)return teachTap();
   if(timed()){const r=e.target.closest('#lyr>div'),i=rows.indexOf(r),s=song();if(i>=0){T0=s.times[i+1]/(s.rate||1);P.el=T0;P.line=i;place();if(!P.on)start()}else toggle();return}
