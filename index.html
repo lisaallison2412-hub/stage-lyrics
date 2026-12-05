@@ -76,7 +76,7 @@ body.playing main{display:none}
 </style></head><body>
 <main><div id="note" class="note"></div><div id="app"><h1>Stage Lyrics</h1><p class="hint">Loading your songs…</p></div></main>
 <div id="play" class="play" hidden>
- <div class="pb one"><button id="x" aria-label="Close">✕</button><button id="pr" aria-label="Previous song">‹</button><span class="grp"><button id="sm" aria-label="Slower">−</button><span class="spd" id="sp"></span><button id="spp" aria-label="Faster">+</button></span><span class="grp"><button id="fm" aria-label="Smaller text">A−</button><button id="fp" aria-label="Bigger text">A+</button></span><button id="nx" aria-label="Next song">›</button><button id="go2" class="gob" aria-label="Play or pause">▶</button><button id="more" aria-label="More options">⋯</button><button id="go" hidden>▶</button></div>
+ <div class="pb one"><button id="x" aria-label="Close">✕</button><button hidden id="pr" aria-label="Previous song">‹</button><span class="grp"><button id="sm" aria-label="Slower">−</button><span class="spd" id="sp"></span><button id="spp" aria-label="Faster">+</button></span><span class="grp"><button id="fm" aria-label="Smaller text">A−</button><button id="fp" aria-label="Bigger text">A+</button></span><button hidden id="nx" aria-label="Next song">›</button><button id="go2" class="gob" aria-label="Play or pause">▶</button><button id="more" aria-label="More options">⋯</button><button id="go" hidden>▶</button></div>
  <div class="tray" id="tray" hidden><label class="up rec">● Record clip<input type=file id=fV2 accept="video/*" capture="user" hidden></label><label class="up">Attach audio/video<input type=file id=fR2 accept="audio/*,video/*" hidden></label><button id="tch">Chords: on</button><button id="fit">Match song length</button><button id="trm">Key −</button><button id="trp">Key +</button><button id="pd">✓ Practiced today</button><button id="rc" hidden>Recording</button><a id="rl" hidden target="_blank" rel="noopener" style="color:#fff;align-self:center;padding:10px">Open recording link ↗</a><button id="ed">Edit song</button><div id="rcp" style="width:100%"></div><span class="hint" id="wl"></span></div>
  <div id="teachmsg" hidden style="background:#e0245e;color:#fff;padding:12px 14px;font-weight:700;font-size:17px"></div><div class="pv" id="pv"><div class="pt2"><b id="pT"></b> <small id="pS"></small></div><div id="lyr" class="lyr"></div><div class="end" id="end"></div></div>
  
@@ -254,7 +254,7 @@ function openPlay(list,i){if(!list.length)return;P.list=list;P.i=i;$('#play').hi
 function close(){stop();$('#play').hidden=true;document.body.classList.remove('playing');try{P.lock?.release()}catch(e){}P.lock=null;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){};render()}
 function load(){stop();const s=song(),n=s.tr||0;
   $('#pT').textContent=s.title||'Untitled';
-  $('#pS').textContent=[P.list.length>1?`${P.i+1} of ${P.list.length}`:'',s.capo?'Capo '+s.capo:'No capo',n?`Shifted ${n>0?'+':''}${n}`:''].filter(Boolean).join(' · ');
+  $('#pS').textContent=[s.capo?'Capo '+s.capo:'No capo',n?`Shifted ${n>0?'+':''}${n}`:''].filter(Boolean).join(' · ');
   const cc=(s.chords||'').trim()&&prefs.chords?`<div class=cc>${s.capo?`<span class=cap>Capo ${esc(s.capo)}</span>\n`:''}<span class=ch>${esc(tx(s.chords.trim(),n))}</span></div>`:'';
   const L=$('#lyr');L.className='lyr';L.style.fontSize=prefs.font+'px';L.style.lineHeight=1.35;
   L.innerHTML=cc+(s.text?.trim()?lyrics(s.text,n,prefs.chords):`<div class=empty>No lyrics yet. Tap ⋯ then Edit song to paste them in.</div>`);
