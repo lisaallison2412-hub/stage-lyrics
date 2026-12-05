@@ -330,14 +330,17 @@ document.addEventListener('keydown',e=>{if($('#play').hidden||/INPUT|TEXTAREA/.t
 const CONTENT=['title','artist','capo','chords','text','dur'];
 let SRV={songs:{},sets:{}};try{SRV=JSON.parse(localStorage.getItem(LS+'.srv'))||SRV}catch(e){}
 function markLocal(col,id,body){if(!body)return;const sv=SRV[col]&&SRV[col][id];
-  const diff=!sv||(col==='sets'?JSON.stringify({n:body.name,s:body.songs,o:body.order})!==JSON.stringify({n:sv.name,s:sv.songs,o:sv.order}):CONTENT.some(k=>(body[k]??'')!==(sv[k]??'')));
-  if(diff&&!body.local){body.local=1;S[col][id]=body;cache()}}
+  if(col==='sets'){if(!sv||JSON.stringify({n:body.name,s:body.songs,o:body.order})!==JSON.stringify({n:sv.name,s:sv.songs,o:sv.order})){body.local=1;S[col][id]=body;cache()}return}
+  const f=new Set(body.localF||[]);for(const k of CONTENT)if(!sv||(body[k]??'')!==(sv[k]??''))f.add(k);
+  if(f.size!==(body.localF||[]).length){body.localF=[...f];S[col][id]=body;cache()}}
 function merge(srv){for(const col of['songs','sets']){const o={...(S[col]||{})};
   for(const[id,sv]of Object.entries(srv[col]||{})){const mine=o[id];
     if(!mine){o[id]={...sv};continue}
-    if(mine.local)continue; // edited on this phone: keep the phone's version
-    o[id]=col==='songs'?{...mine,...Object.fromEntries(CONTENT.map(k=>[k,sv[k]]))}:{...mine,...sv};
-    if(col==='songs')for(const k of CONTENT)if(sv[k]===undefined)delete o[id][k]}
+    if(col==='sets'){if(!mine.local)o[id]={...mine,...sv};continue}
+    const keep=new Set(mine.localF||[]);const n={...mine};
+    for(const k of CONTENT){if(keep.has(k))continue;if(sv[k]===undefined)delete n[k];else n[k]=sv[k]}
+    if(keep.size&&CONTENT.every(k=>keep.has(k)?true:(n[k]??'')===(sv[k]??'')))n.localF=[...keep].filter(k=>(n[k]??'')!==(sv[k]??''));
+    o[id]=n}
   S[col]=o}
   SRV=srv;try{localStorage.setItem(LS+'.srv',JSON.stringify(srv))}catch(e){}cache()}
 // recordings kept on this phone
