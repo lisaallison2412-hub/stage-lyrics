@@ -53,6 +53,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--mut);font-size:14px;mi
 .lyr.mono{font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
 .tab{white-space:pre;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace;font-size:.62em;line-height:1.25;overflow-x:auto;color:#e6e6e6}
 .ch.tab{color:#ffc24d;font-weight:700}
+.idea{border:1px solid #333;border-radius:12px;padding:12px 14px;margin:10px 0}.idea p{margin:6px 0 4px;line-height:1.4}.ich{color:#ffc24d;font-weight:700;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace;margin-top:4px}
 .ch{color:#ffc24d;font-weight:700;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
 .sec{color:#ff6b9a;font-size:.6em;font-weight:700;margin-top:.6em}
 .gap{height:.6em}
@@ -88,8 +89,9 @@ body{font-size:21px}.row{min-height:68px}.row .s{font-size:17px}.hint{font-size:
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS='stagelyrics.v1';
-let S={songs:{},sets:{}};
+let S={songs:{},sets:{},ideas:{}};
 try{const c=JSON.parse(localStorage.getItem(LS)||'null');if(c&&c.songs)S=c}catch(e){}
+S.ideas??={};
 const prefs=(()=>{try{return JSON.parse(localStorage.getItem(LS+'.p'))||{}}catch(e){return{}}})();
 prefs.font??=30;prefs.chords??=true;
 const saveP=()=>{try{localStorage.setItem(LS+'.p',JSON.stringify(prefs))}catch(e){}};
@@ -160,7 +162,8 @@ function render(){
   if(view.n==='set'&&S.sets[view.id])return renderSet();
   view={n:'home'};
   const sets=setsSorted(),songs=songsSorted();
-  let h=`<h1>Stage Lyrics</h1><div class=tabs><button data-tab=sets class="${tab==='sets'?'on':''}">Set lists</button><button data-tab=songs class="${tab==='songs'?'on':''}">All songs (${songs.length})</button><button data-tab=prac class="${tab==='prac'?'on':''}">Practice</button></div>`;
+  let h=`<h1>Stage Lyrics</h1><div class=tabs><button data-tab=sets class="${tab==='sets'?'on':''}">Set lists</button><button data-tab=songs class="${tab==='songs'?'on':''}">All songs (${songs.length})</button><button data-tab=prac class="${tab==='prac'?'on':''}">Practice</button><button data-tab=ideas class="${tab==='ideas'?'on':''}">Ideas 💡</button></div>`;
+  if(tab==='ideas'){$('#app').innerHTML=h+renderIdeas();return}
   if(tab==='prac'){const l=practiceList();
     $('#app').innerHTML=h+`<p class=hint>Songs you haven’t practiced in the longest time come first. Tap ✓ Practiced today in the ⋯ menu while playing, or tick one here.</p><div class=bar><button class=pri data-pracgo>▶ Practice the 5 most overdue</button></div>`+l.map(([id,s])=>songRow(id,s,`<button class=sm data-done="${esc(id)}" aria-label="Mark practiced today">✓</button>`)).join('');return}
   if(tab==='sets'){
@@ -171,6 +174,11 @@ function render(){
   }
   $('#app').innerHTML=h;if(tab==='songs')renderList();
 }
+function renderIdeas(){const l=Object.entries(S.ideas||{}).filter(([,x])=>x.status!=='no'&&x.status!=='added').sort((a,b)=>(a[1].order??99)-(b[1].order??99));
+  let h='<p class=hint>Songs Claude thinks would fit your sets. Tap Add to put one in your songs, then send Claude the lyrics and a chord sheet.</p>';
+  if(!l.length)h+='<p class=hint>No suggestions right now. Ask Claude for more.</p>';
+  for(const[id,x]of l)h+=`<div class=idea><b>${esc(x.title)}</b> <span class=hint>${esc(x.artist||'')}</span>${x.chords?`<div class=ich>${esc(x.chords)}</div>`:''}<p>${esc(x.why||'')}</p><div class=bar><button class=pri data-iadd="${esc(id)}">Add to my songs</button><button data-ino="${esc(id)}">Not for me</button></div></div>`;
+  return h}
 function renderList(){
   const k=q.toLowerCase(),l=songsSorted().filter(([,s])=>(s.title+' '+(s.artist||'')).toLowerCase().includes(k));
   $('#list').innerHTML=l.map(([id,s])=>songRow(id,s,`<button class=sm data-edit="${esc(id)}">Edit</button>`)).join('')||'<p class=hint>No songs match.</p>';
@@ -205,16 +213,19 @@ const MODE='phone';
 const SYNCF=['title','artist','capo','chords','text','dur'];
 function syncBox(html){$('#syncbox').innerHTML=html}
 async function syncBtn(b){
-  if(MODE!=='phone'){const o={songs:{},sets:S.sets};for(const[id,x]of Object.entries(S.songs))o.songs[id]=Object.fromEntries(SYNCF.filter(k=>x[k]!==undefined).map(k=>[k,x[k]]));
+  if(MODE!=='phone'){const o={songs:{},sets:S.sets,ideas:S.ideas||{}};for(const[id,x]of Object.entries(S.songs))o.songs[id]=Object.fromEntries(SYNCF.filter(k=>x[k]!==undefined).map(k=>[k,x[k]]));
     const t=JSON.stringify(o);try{await navigator.clipboard.writeText(t);b.textContent='Copied ✓';syncBox('<p class=hint>Now open Stage Lyrics from your home screen and tap <b>Load songs from Claude</b>.</p>')}
     catch(e){syncBox('<p class=hint>Press and hold in the box, tap Select All, then Copy. Then open the phone app and tap Load songs from Claude.</p><textarea id=synctx rows=4 readonly style="width:100%"></textarea>');$('#synctx').value=t;$('#synctx').select()}
     return}
   try{const t=await navigator.clipboard.readText();if(t&&t.trim().startsWith('{'))return syncLoad(t)}catch(e){}
   syncBox('<p class=hint>Paste what you copied from the Claude app here:</p><textarea id=synctx rows=4 style="width:100%"></textarea><div class=bar><button class=pri id=syncgo>Load</button></div>')}
+const SRVK=()=>new Set(Object.keys((typeof SRV!=='undefined'&&SRV.songs)||{}));
 const SETF=['speed','speedSet','wait','tr'];
 async function backBtn(b){
   if(MODE==='phone'){const o={edits:{},sets:{}};for(const[id,x]of Object.entries(S.songs)){const e={};for(const k of(x.localF||[]))if(x[k]!==undefined)e[k]=x[k];for(const k of SETF)if(x[k]!==undefined)e[k]=x[k];if(x.lastPracticed){e.lastPracticed=x.lastPracticed;e.practiceCount=x.practiceCount||0}if(Object.keys(e).length)o.edits[id]=e}
     for(const[id,x]of Object.entries(S.sets))if(x.local)o.sets[id]={name:x.name,songs:x.songs,order:x.order};
+    o.ideas={};for(const[id,x]of Object.entries(S.ideas||{}))if(x.status)o.ideas[id]=x.status;
+    o.newsongs={};for(const[id,x]of Object.entries(S.songs))if(!(SRVK().has(id)))o.newsongs[id]=x;
     const t=JSON.stringify(o);try{await navigator.clipboard.writeText(t);b.textContent='Copied ✓';syncBox('<p class=hint>Now open Stage Lyrics in Claude and tap <b>Load edits from phone</b>.</p>')}
     catch(e){syncBox('<p class=hint>Press and hold in the box, Select All, Copy. Then in Claude tap Load edits from phone.</p><textarea id=synctx rows=4 readonly style="width:100%"></textarea>');$('#synctx').value=t;$('#synctx').select()}return}
   try{const t=await navigator.clipboard.readText();if(t&&t.includes('"edits"'))return backLoad(t)}catch(e){}
@@ -223,6 +234,8 @@ function backLoad(t){try{const d=JSON.parse(t);if(!d.edits)throw 0;let n=0;
   for(const[id,e]of Object.entries(d.edits)){const s=S.songs[id];if(!s)continue;const m={...s};let ch=false;
     for(const[k,v]of Object.entries(e)){if(k==='lastPracticed'||k==='practiceCount'){if((v||0)>(m[k]||0)){m[k]=v;ch=true}}else if(JSON.stringify(m[k])!==JSON.stringify(v)){m[k]=v;ch=true}}
     if(ch){S.songs[id]=m;put('songs',id,m);n++}}
+  for(const[id,st]of Object.entries(d.ideas||{}))if(S.ideas[id]&&S.ideas[id].status!==st){put('ideas',id,{...S.ideas[id],status:st});n++}
+  for(const[id,x]of Object.entries(d.newsongs||{}))if(!S.songs[id]){const{localF,...y}=x;put('songs',id,y);n++}
   for(const[id,x]of Object.entries(d.sets||{})){S.sets[id]={...(S.sets[id]||{}),...x};put('sets',id,S.sets[id]);n++}
   render();note('Updated '+n+(n===1?' item':' items')+' from your phone ✓')}catch(e){syncBox('<p class=hint>That didn’t look like edits from the phone app. Copy again and retry.</p>')}}
 function syncLoad(t){try{const d=JSON.parse(t);if(!d.songs)throw 0;merge(d);render();note('Loaded '+Object.keys(d.songs).length+' songs ✓ Your speeds and settings were kept.')}catch(e){syncBox('<p class=hint>That didn’t look like songs from the Claude app. Copy again and retry.</p>')}}
@@ -254,6 +267,8 @@ $('#app').addEventListener('click',e=>{
   else if(d.pracgo!==undefined){openPlay(practiceList().slice(0,5).map(x=>x[0]),0)}
   else if(b.id==='rmrec')twice(b,'remove',()=>{const s=S.songs[view.id];const id=s.rec.id;delete s.rec;put('songs',view.id,{...s});try{assets&&assets.delete(id)}catch(e){}render()});
   else if(b.id==='sync')syncBtn(b);
+  else if(d.iadd){const x=S.ideas[d.iadd];if(x){const id='s'+uid();put('songs',id,{title:x.title,artist:x.artist||'',capo:x.capo||'',chords:x.chords||'',text:'',speed:6,tr:0});put('ideas',d.iadd,{...x,status:'added'});note('Added '+x.title+' ✓ Send Claude the lyrics and chords.');render()}}
+  else if(d.ino){const x=S.ideas[d.ino];if(x){put('ideas',d.ino,{...x,status:'no'});render()}}
   else if(b.id==='back')backBtn(b);
   else if(b.id==='backgo')backLoad($('#backtx').value);
   else if(b.id==='syncgo')syncLoad($('#synctx').value);
@@ -398,6 +413,7 @@ function merge(srv){for(const col of['songs','sets']){const o={...(S[col]||{})};
     if(keep.size&&CONTENT.every(k=>keep.has(k)?true:(n[k]??'')===(sv[k]??'')))n.localF=[...keep].filter(k=>(n[k]??'')!==(sv[k]??''));
     o[id]=n}
   S[col]=o}
+  {const o={};for(const[id,sv]of Object.entries(srv.ideas||{})){const m=(S.ideas||{})[id];o[id]=m&&m.status&&!sv.status?{...sv,status:m.status}:{...sv}}for(const[id,m]of Object.entries(S.ideas||{}))if(!o[id])o[id]=m;S.ideas=o}
   SRV=srv;try{localStorage.setItem(LS+'.srv',JSON.stringify(srv))}catch(e){}cache()}
 // recordings kept on this phone
 const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('stagelyrics',1);r.onupgradeneeded=()=>r.result.createObjectStore('rec');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
