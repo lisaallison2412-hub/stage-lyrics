@@ -165,7 +165,7 @@ function render(){
     $('#app').innerHTML=h+`<p class=hint>Songs you haven’t practiced in the longest time come first. Tap ✓ Practiced today in the ⋯ menu while playing, or tick one here.</p><div class=bar><button class=pri data-pracgo>▶ Practice the 5 most overdue</button></div>`+l.map(([id,s])=>songRow(id,s,`<button class=sm data-done="${esc(id)}" aria-label="Mark practiced today">✓</button>`)).join('');return}
   if(tab==='sets'){
     h+=sets.length?sets.map(([id,s])=>`<button class=setcard data-set="${esc(id)}"><b>${esc(s.name||'Set list')}</b><span>${(s.songs||[]).filter(x=>S.songs[x]).length} songs</span></button>`).join(''):`<p class=hint>${loaded?'No set lists yet.':'Loading…'}</p>`;
-    h+=`<div class=bar><button class=pri id=newset>New set list</button><button id=sync>${MODE==='phone'?'Load songs from Claude':'Copy songs for phone app'}</button></div><div id=syncbox></div>`;
+    h+=`<div class=bar><button class=pri id=newset>New set list</button><button id=sync>${MODE==='phone'?'Load songs from Claude':'Copy songs for phone app'}</button><button id=back>${MODE==='phone'?'Copy my edits for Claude':'Load edits from phone'}</button></div><div id=syncbox></div>`;
   }else{
     h+=`<input id=q type=search placeholder="Find a song" value="${esc(q)}" aria-label="Find a song"><div class=bar><button class=pri id=newsong>Add a song</button></div><div id=list></div>`;
   }
@@ -211,6 +211,20 @@ async function syncBtn(b){
     return}
   try{const t=await navigator.clipboard.readText();if(t&&t.trim().startsWith('{'))return syncLoad(t)}catch(e){}
   syncBox('<p class=hint>Paste what you copied from the Claude app here:</p><textarea id=synctx rows=4 style="width:100%"></textarea><div class=bar><button class=pri id=syncgo>Load</button></div>')}
+const SETF=['speed','speedSet','wait','tr'];
+async function backBtn(b){
+  if(MODE==='phone'){const o={edits:{},sets:{}};for(const[id,x]of Object.entries(S.songs)){const e={};for(const k of(x.localF||[]))if(x[k]!==undefined)e[k]=x[k];for(const k of SETF)if(x[k]!==undefined)e[k]=x[k];if(x.lastPracticed){e.lastPracticed=x.lastPracticed;e.practiceCount=x.practiceCount||0}if(Object.keys(e).length)o.edits[id]=e}
+    for(const[id,x]of Object.entries(S.sets))if(x.local)o.sets[id]={name:x.name,songs:x.songs,order:x.order};
+    const t=JSON.stringify(o);try{await navigator.clipboard.writeText(t);b.textContent='Copied ✓';syncBox('<p class=hint>Now open Stage Lyrics in Claude and tap <b>Load edits from phone</b>.</p>')}
+    catch(e){syncBox('<p class=hint>Press and hold in the box, Select All, Copy. Then in Claude tap Load edits from phone.</p><textarea id=synctx rows=4 readonly style="width:100%"></textarea>');$('#synctx').value=t;$('#synctx').select()}return}
+  try{const t=await navigator.clipboard.readText();if(t&&t.includes('"edits"'))return backLoad(t)}catch(e){}
+  syncBox('<p class=hint>Paste what you copied from the phone app here:</p><textarea id=backtx rows=4 style="width:100%"></textarea><div class=bar><button class=pri id=backgo>Load</button></div>')}
+function backLoad(t){try{const d=JSON.parse(t);if(!d.edits)throw 0;let n=0;
+  for(const[id,e]of Object.entries(d.edits)){const s=S.songs[id];if(!s)continue;const m={...s};let ch=false;
+    for(const[k,v]of Object.entries(e)){if(k==='lastPracticed'||k==='practiceCount'){if((v||0)>(m[k]||0)){m[k]=v;ch=true}}else if(JSON.stringify(m[k])!==JSON.stringify(v)){m[k]=v;ch=true}}
+    if(ch){S.songs[id]=m;put('songs',id,m);n++}}
+  for(const[id,x]of Object.entries(d.sets||{})){S.sets[id]={...(S.sets[id]||{}),...x};put('sets',id,S.sets[id]);n++}
+  render();note('Updated '+n+(n===1?' item':' items')+' from your phone ✓')}catch(e){syncBox('<p class=hint>That didn’t look like edits from the phone app. Copy again and retry.</p>')}}
 function syncLoad(t){try{const d=JSON.parse(t);if(!d.songs)throw 0;merge(d);render();note('Loaded '+Object.keys(d.songs).length+' songs ✓ Your speeds and settings were kept.')}catch(e){syncBox('<p class=hint>That didn’t look like songs from the Claude app. Copy again and retry.</p>')}}
 // events
 let armed=null;const twice=(b,label,fn)=>{if(armed===b){fn();armed=null}else{armed=b;b.textContent='Tap again to '+label}};
@@ -240,6 +254,8 @@ $('#app').addEventListener('click',e=>{
   else if(d.pracgo!==undefined){openPlay(practiceList().slice(0,5).map(x=>x[0]),0)}
   else if(b.id==='rmrec')twice(b,'remove',()=>{const s=S.songs[view.id];const id=s.rec.id;delete s.rec;put('songs',view.id,{...s});try{assets&&assets.delete(id)}catch(e){}render()});
   else if(b.id==='sync')syncBtn(b);
+  else if(b.id==='back')backBtn(b);
+  else if(b.id==='backgo')backLoad($('#backtx').value);
   else if(b.id==='syncgo')syncLoad($('#synctx').value);
   else if(b.id==='newset'){const id='set-'+uid();put('sets',id,{name:'New set list',songs:[],order:99});view={n:'set',id};render()}
   else if(b.id==='newsong'){view={n:'edit',id:null,from:view};render()}
@@ -298,7 +314,9 @@ const waitOf=()=>{const s=song();return s.wait??(/^\s*\[?intro/i.test(s.text||''
 function start(){if(pv.scrollTop<5){P.held=new Set();P.hold=waitOf()}P.on=true;P.last=0;P.acc=0;go.textContent='❚❚';$('#go2').textContent='❚❚';$('#play').classList.add('on');requestAnimationFrame(tick)}
 function stop(){P.on=false;go.textContent='▶';$('#go2').textContent='▶';$('#play').classList.remove('on')}
 const toggle=()=>P.on?stop():start();
-async function lock(){try{P.lock=await navigator.wakeLock.request('screen');$('#wl').textContent='Screen stays on'}catch(e){$('#wl').textContent='Tip: set Auto-Lock to Never before a gig'}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('#play').hidden&&!P.lock)lock()});
+document.addEventListener('pointerdown',()=>{if(!$('#play').hidden&&!P.lock)lock()},true);
+async function lock(){try{P.lock=await navigator.wakeLock.request('screen');P.lock.addEventListener('release',()=>{P.lock=null});$('#wl').textContent='Screen stays on'}catch(e){$('#wl').textContent='Tip: set Auto-Lock to Never before a gig'}}
 document.addEventListener('visibilitychange',()=>{if(!$('#play').hidden&&document.visibilityState==='visible')lock()});
 const step=d=>{const j=P.i+d;if(j>=0&&j<P.list.length){P.i=j;load()}};
 const font=d=>{prefs.font=Math.min(72,Math.max(16,prefs.font+d));saveP();$('#lyr').style.fontSize=prefs.font+'px'};
