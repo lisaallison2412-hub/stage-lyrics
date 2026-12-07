@@ -81,7 +81,7 @@ body{font-size:21px}.row{min-height:68px}.row .s{font-size:17px}.hint{font-size:
 <main><div id="note" class="note"></div><div id="app"><h1>Stage Lyrics</h1><p class="hint">Loading your songs…</p></div></main>
 <div id="play" class="play" hidden>
  <div class="pb one"><button id="x" aria-label="Close">✕</button><button hidden id="pr" aria-label="Previous song">‹</button><span class="grp"><button id="sm" aria-label="Slower">−</button><span class="spd" id="sp"></span><button id="spp" aria-label="Faster">+</button></span><span class="grp"><button id="fm" aria-label="Smaller text">A−</button><button id="fp" aria-label="Bigger text">A+</button></span><button hidden id="nx" aria-label="Next song">›</button><button id="go2" class="gob" aria-label="Play or pause">▶</button><button id="more" aria-label="More options">⋯</button><button id="go" hidden>▶</button></div>
- <div class="tray" id="tray" hidden><button id="live" class="gob">● Record while playing</button><label class="up rec">Record clip (full screen camera)<input type=file id=fV2 accept="video/*" capture="user" hidden></label><label class="up">Attach audio/video<input type=file id=fR2 accept="audio/*,video/*" hidden></label><button id="tch">Chords: on</button><button id="fit">Match song length</button><span class="grp" style="color:#fff;align-items:center">Intro/repeat hold <button id="wm">−</button><b id="wv" style="min-width:3em;text-align:center"></b><button id="wp">+</button></span><button id="trm">Key −</button><button id="trp">Key +</button><button id="pd">✓ Practiced today</button><button id="rc" hidden>Recording</button><a id="rl" hidden target="_blank" rel="noopener" style="color:#fff;align-self:center;padding:10px">Open recording link ↗</a><button id="ed">Edit song</button><div id="rcp" style="width:100%"></div><span class="hint" id="wl"></span></div>
+ <div class="tray" id="tray" hidden><button id="met" class="gob">🔊 Metronome: off</button><button id="live" class="gob">● Record while playing</button><label class="up rec">Record clip (full screen camera)<input type=file id=fV2 accept="video/*" capture="user" hidden></label><label class="up">Attach audio/video<input type=file id=fR2 accept="audio/*,video/*" hidden></label><button id="tch">Chords: on</button><button id="fit">Match song length</button><span class="grp" style="color:#fff;align-items:center">Intro/repeat hold <button id="wm">−</button><b id="wv" style="min-width:3em;text-align:center"></b><button id="wp">+</button></span><button id="trm">Key −</button><button id="trp">Key +</button><button id="pd">✓ Practiced today</button><button id="rc" hidden>Recording</button><a id="rl" hidden target="_blank" rel="noopener" style="color:#fff;align-self:center;padding:10px">Open recording link ↗</a><button id="ed">Edit song</button><div id="rcp" style="width:100%"></div><span class="hint" id="wl"></span></div>
  <div id="teachmsg" hidden style="background:#e0245e;color:#fff;padding:12px 14px;font-weight:700;font-size:17px"></div><div class="pv" id="pv"><div class="pt2"><b id="pT"></b> <small id="pS"></small> <small id="pB" class=pbpm></small></div><div id="lyr" class="lyr"></div><div class="end" id="end"></div></div>
  
 </div>
@@ -288,8 +288,8 @@ const pv=$('#pv'),go=$('#go');
 const song=()=>S.songs[P.list[P.i]]||{};
 function openPlay(list,i){if(!list.length)return;P.list=list;P.i=i;$('#play').hidden=false;document.body.classList.add('playing');
   try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}lock();load()}
-function close(){if(typeof LR!=="undefined"&&LR)LR.mr.stop();stop();$('#play').hidden=true;document.body.classList.remove('playing');try{P.lock?.release()}catch(e){}P.lock=null;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){};render()}
-function load(){stop();const s=song(),n=s.tr||0;
+function close(){metOff();if(typeof LR!=="undefined"&&LR)LR.mr.stop();stop();$('#play').hidden=true;document.body.classList.remove('playing');try{P.lock?.release()}catch(e){}P.lock=null;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){};render()}
+function load(){stop();metBtn();const s=song(),n=s.tr||0;
   $('#pT').textContent=s.title||'Untitled';
   {const b=$('#pB');if(b){b.innerHTML=s.bpm?`<span class=dot>●</span> ${esc(s.bpm)} BPM`:'+ BPM';b.style.setProperty('--bt',(s.bpm?60/s.bpm:1)+'s')}}
   $('#pS').textContent=[s.capo?'Capo '+s.capo:'No capo',n?`Shifted ${n>0?'+':''}${n}`:''].filter(Boolean).join(' · ');
@@ -349,6 +349,17 @@ on('#pB',()=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;const el=$('#pB');
   const i=$('#bpmin');i.value=s.bpm||'';i.focus();i.select();
   const done=()=>{const v=parseInt(i.value,10);if(v>0)s.bpm=v;else delete s.bpm;put('songs',id,{...s});load()};
   $('#bpmok').addEventListener('click',e=>{e.stopPropagation();done()});i.addEventListener('click',e=>e.stopPropagation());i.addEventListener('keydown',e=>{if(e.key==='Enter')done()})});
+// metronome: 4/4, beat 1 accented
+const M={ctx:null,on:false,next:0,beat:0,t:null};
+function click(time,acc){const c=M.ctx,o=c.createOscillator(),g=c.createGain();o.frequency.value=acc?1600:1000;
+  g.gain.setValueAtTime(0.0001,time);g.gain.exponentialRampToValueAtTime(acc?1:0.35,time+0.002);g.gain.exponentialRampToValueAtTime(0.0001,time+0.06);
+  o.connect(g).connect(c.destination);o.start(time);o.stop(time+0.07)}
+function metTick(){const s=song()||{},bpm=+s.bpm||100,spb=60/bpm;
+  while(M.next<M.ctx.currentTime+0.12){click(M.next,M.beat%4===0);M.beat++;M.next+=spb}}
+function metOn(){try{M.ctx??=new (window.AudioContext||window.webkitAudioContext)();M.ctx.resume();M.on=true;M.beat=0;M.next=M.ctx.currentTime+0.08;clearInterval(M.t);M.t=setInterval(metTick,25);metBtn()}catch(e){}}
+function metOff(){M.on=false;clearInterval(M.t);metBtn()}
+function metBtn(){const b=$('#met');if(b)b.textContent='🔊 Metronome: '+(M.on?'on ('+((song()||{}).bpm||100)+' BPM)':'off')}
+on('#met',()=>{M.on?metOff():metOn()});
 const showW=()=>{$('#wv').textContent=waitOf()+'s'};
 const wAdj=k=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;s.wait=Math.max(0,Math.min(60,waitOf()+k));showW();put('songs',id,{...s})};
 on('#wm',()=>wAdj(-2));on('#wp',()=>wAdj(2));
