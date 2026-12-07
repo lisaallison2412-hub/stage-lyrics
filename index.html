@@ -54,6 +54,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--mut);font-size:14px;mi
 .tab{white-space:pre;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace;font-size:.62em;line-height:1.25;overflow-x:auto;color:#e6e6e6}
 .ch.tab{color:#ffc24d;font-weight:700}
 .idea{border:1px solid #333;border-radius:12px;padding:12px 14px;margin:10px 0}.idea p{margin:6px 0 4px;line-height:1.4}.ich{color:#ffc24d;font-weight:700;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace;margin-top:4px}
+.pbpm{color:#a9a9b3;cursor:pointer}.pbpm .dot{display:inline-block;color:#ffc24d;opacity:.25}#play.on .pbpm .dot{animation:blink var(--bt,1s) steps(1) infinite}@keyframes blink{0%{opacity:1}30%{opacity:.25}}
 .ch{color:#ffc24d;font-weight:700;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
 .sec{color:#ff6b9a;font-size:.6em;font-weight:700;margin-top:.6em}
 .gap{height:.6em}
@@ -81,7 +82,7 @@ body{font-size:21px}.row{min-height:68px}.row .s{font-size:17px}.hint{font-size:
 <div id="play" class="play" hidden>
  <div class="pb one"><button id="x" aria-label="Close">✕</button><button hidden id="pr" aria-label="Previous song">‹</button><span class="grp"><button id="sm" aria-label="Slower">−</button><span class="spd" id="sp"></span><button id="spp" aria-label="Faster">+</button></span><span class="grp"><button id="fm" aria-label="Smaller text">A−</button><button id="fp" aria-label="Bigger text">A+</button></span><button hidden id="nx" aria-label="Next song">›</button><button id="go2" class="gob" aria-label="Play or pause">▶</button><button id="more" aria-label="More options">⋯</button><button id="go" hidden>▶</button></div>
  <div class="tray" id="tray" hidden><button id="live" class="gob">● Record while playing</button><label class="up rec">Record clip (full screen camera)<input type=file id=fV2 accept="video/*" capture="user" hidden></label><label class="up">Attach audio/video<input type=file id=fR2 accept="audio/*,video/*" hidden></label><button id="tch">Chords: on</button><button id="fit">Match song length</button><span class="grp" style="color:#fff;align-items:center">Intro/repeat hold <button id="wm">−</button><b id="wv" style="min-width:3em;text-align:center"></b><button id="wp">+</button></span><button id="trm">Key −</button><button id="trp">Key +</button><button id="pd">✓ Practiced today</button><button id="rc" hidden>Recording</button><a id="rl" hidden target="_blank" rel="noopener" style="color:#fff;align-self:center;padding:10px">Open recording link ↗</a><button id="ed">Edit song</button><div id="rcp" style="width:100%"></div><span class="hint" id="wl"></span></div>
- <div id="teachmsg" hidden style="background:#e0245e;color:#fff;padding:12px 14px;font-weight:700;font-size:17px"></div><div class="pv" id="pv"><div class="pt2"><b id="pT"></b> <small id="pS"></small></div><div id="lyr" class="lyr"></div><div class="end" id="end"></div></div>
+ <div id="teachmsg" hidden style="background:#e0245e;color:#fff;padding:12px 14px;font-weight:700;font-size:17px"></div><div class="pv" id="pv"><div class="pt2"><b id="pT"></b> <small id="pS"></small> <small id="pB" class=pbpm></small></div><div id="lyr" class="lyr"></div><div class="end" id="end"></div></div>
  
 </div>
 <script>
@@ -152,7 +153,7 @@ const parseDur=v=>{const m=String(v).trim().match(/^(\d+)(?::(\d{1,2}))?$/);retu
 const songsSorted=()=>Object.entries(S.songs).sort((a,b)=>String(a[1].title).localeCompare(String(b[1].title)));
 const setsSorted=()=>Object.entries(S.sets).sort((a,b)=>(a[1].order??99)-(b[1].order??99)||String(a[1].name).localeCompare(String(b[1].name)));
 const ago=t=>{if(!t)return'never practiced';const d=Math.floor((Date.now()-t)/864e5);return'practiced '+(d<1?'today':d<2?'yesterday':d+' days ago')};
-const sub=s=>[s.artist,s.capo?('Capo '+s.capo):'',s.text?'':'no lyrics yet',tab==='prac'?ago(s.lastPracticed):'',s.rec?'🎙':''].filter(Boolean).join(' · ');
+const sub=s=>[s.artist,s.capo?('Capo '+s.capo):'',s.bpm?('♩'+s.bpm):'',s.text?'':'no lyrics yet',tab==='prac'?ago(s.lastPracticed):'',s.rec?'🎙':''].filter(Boolean).join(' · ');
 const practiceList=()=>songsSorted().sort((a,b)=>(a[1].lastPracticed||0)-(b[1].lastPracticed||0));
 function markPracticed(id){const s=S.songs[id];if(!s)return;s.lastPracticed=Date.now();s.practiceCount=(s.practiceCount||0)+1;put('songs',id,{...s})}
 const songRow=(id,s,extra='',num='')=>`<div class=row>${num?`<span class=n>${num}</span>`:''}<button class=main data-play="${esc(id)}"><span class=t>${esc(s.title||'Untitled')}</span><span class=s>${esc(sub(s))}</span></button>${extra}</div>`;
@@ -210,7 +211,7 @@ function renderEdit(){
 
 
 const MODE='phone';
-const SYNCF=['title','artist','capo','chords','text','dur'];
+const SYNCF=['title','artist','capo','chords','text','dur','bpm'];
 function syncBox(html){$('#syncbox').innerHTML=html}
 async function syncBtn(b){
   if(MODE!=='phone'){const o={songs:{},sets:S.sets,ideas:S.ideas||{}};for(const[id,x]of Object.entries(S.songs))o.songs[id]=Object.fromEntries(SYNCF.filter(k=>x[k]!==undefined).map(k=>[k,x[k]]));
@@ -290,6 +291,7 @@ function openPlay(list,i){if(!list.length)return;P.list=list;P.i=i;$('#play').hi
 function close(){if(typeof LR!=="undefined"&&LR)LR.mr.stop();stop();$('#play').hidden=true;document.body.classList.remove('playing');try{P.lock?.release()}catch(e){}P.lock=null;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){};render()}
 function load(){stop();const s=song(),n=s.tr||0;
   $('#pT').textContent=s.title||'Untitled';
+  {const b=$('#pB');if(b){b.innerHTML=s.bpm?`<span class=dot>●</span> ${esc(s.bpm)} BPM`:'+ BPM';b.style.setProperty('--bt',(s.bpm?60/s.bpm:1)+'s')}}
   $('#pS').textContent=[s.capo?'Capo '+s.capo:'No capo',n?`Shifted ${n>0?'+':''}${n}`:''].filter(Boolean).join(' · ');
   const cc=(s.chords||'').trim()&&prefs.chords?`<div class=cc>${s.capo?`<span class=cap>Capo ${esc(s.capo)}</span>\n`:''}<span class=ch>${esc(tx(s.chords.trim(),n))}</span></div>`:'';
   const L=$('#lyr');L.className='lyr';L.style.fontSize=prefs.font+'px';L.style.lineHeight=1.35;
@@ -342,6 +344,11 @@ on('#pS',()=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;const el=$('#pS');
   const i=$('#capin');i.value=s.capo||'';i.focus();i.select();
   const done=()=>{s.capo=i.value.trim();put('songs',id,{...s});load()};
   $('#capok').addEventListener('click',e=>{e.stopPropagation();done()});i.addEventListener('click',e=>e.stopPropagation());i.addEventListener('keydown',e=>{if(e.key==='Enter')done()})});
+on('#pB',()=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;const el=$('#pB');if(el.querySelector('input'))return;
+  el.innerHTML='BPM <input id=bpmin inputmode=numeric style="width:4em;font-size:18px;padding:4px 6px;background:#1c1c22;color:#fff;border:1px solid #e0245e;border-radius:6px"> <button id=bpmok style="min-height:36px;padding:2px 10px;background:#e0245e;color:#fff;border:0;border-radius:6px">Save</button>';
+  const i=$('#bpmin');i.value=s.bpm||'';i.focus();i.select();
+  const done=()=>{const v=parseInt(i.value,10);if(v>0)s.bpm=v;else delete s.bpm;put('songs',id,{...s});load()};
+  $('#bpmok').addEventListener('click',e=>{e.stopPropagation();done()});i.addEventListener('click',e=>e.stopPropagation());i.addEventListener('keydown',e=>{if(e.key==='Enter')done()})});
 const showW=()=>{$('#wv').textContent=waitOf()+'s'};
 const wAdj=k=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;s.wait=Math.max(0,Math.min(60,waitOf()+k));showW();put('songs',id,{...s})};
 on('#wm',()=>wAdj(-2));on('#wp',()=>wAdj(2));
@@ -398,7 +405,7 @@ document.addEventListener('keydown',e=>{if($('#play').hidden||/INPUT|TEXTAREA/.t
   else if(k==='ArrowUp'||k==='PageUp'){e.preventDefault();pv.scrollBy({top:-pv.clientHeight*.45})}else if(k==='Escape')close()});
 
 
-const CONTENT=['title','artist','capo','chords','text','dur'];
+const CONTENT=['title','artist','capo','chords','text','dur','bpm'];
 let SRV={songs:{},sets:{}};try{SRV=JSON.parse(localStorage.getItem(LS+'.srv'))||SRV}catch(e){}
 function markLocal(col,id,body){if(!body)return;const sv=SRV[col]&&SRV[col][id];
   if(col==='sets'){if(!sv||JSON.stringify({n:body.name,s:body.songs,o:body.order})!==JSON.stringify({n:sv.name,s:sv.songs,o:sv.order})){body.local=1;S[col][id]=body;cache()}return}
