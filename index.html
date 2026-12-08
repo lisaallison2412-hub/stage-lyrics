@@ -153,7 +153,11 @@ const parseDur=v=>{const m=String(v).trim().match(/^(\d+)(?::(\d{1,2}))?$/);retu
 const songsSorted=()=>Object.entries(S.songs).sort((a,b)=>String(a[1].title).localeCompare(String(b[1].title)));
 const setsSorted=()=>Object.entries(S.sets).sort((a,b)=>(a[1].order??99)-(b[1].order??99)||String(a[1].name).localeCompare(String(b[1].name)));
 const ago=t=>{if(!t)return'never practiced';const d=Math.floor((Date.now()-t)/864e5);return'practiced '+(d<1?'today':d<2?'yesterday':d+' days ago')};
-const sub=s=>[s.artist,s.capo?('Capo '+s.capo):'',s.bpm?('♩'+s.bpm):'',s.text?'':'no lyrics yet',tab==='prac'?ago(s.lastPracticed):'',s.rec?'🎙':''].filter(Boolean).join(' · ');
+const recsOf=s=>s.recs||(s.rec?[s.rec]:[]);
+function addRec(id,r,f){const s=S.songs[id];const l=recsOf(s);delete s.rec;s.recs=[{id:r.id,type:r.contentType||f.type,name:f.name,at:Date.now()},...l];return put('songs',id,{...s})}
+function delRec(sid,rid){const s=S.songs[sid];if(!s)return;s.recs=recsOf(s).filter(x=>x.id!==rid);delete s.rec;if(!s.recs.length)delete s.recs;put('songs',sid,{...s});try{assets&&assets.delete(rid)}catch(e){}}
+const takeList=(s,cls)=>recsOf(s).map((r,i,a)=>`<div class=take><p class=hint>Take ${a.length-i} · ${new Date(r.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</p>${media(r)}<button class="${cls}" data-rid="${esc(r.id)}" style="margin-top:6px;background:#3a1020;border-color:#e0245e;color:#fff">🗑 Delete this take</button></div>`).join('');
+const sub=s=>[s.artist,s.capo?('Capo '+s.capo):'',s.bpm?('♩'+s.bpm):'',s.text?'':'no lyrics yet',tab==='prac'?ago(s.lastPracticed):'',(n=>n?'🎙'+(n>1?n:''):'')(recsOf(s).length)].filter(Boolean).join(' · ');
 const practiceList=()=>songsSorted().sort((a,b)=>(a[1].lastPracticed||0)-(b[1].lastPracticed||0));
 function markPracticed(id){const s=S.songs[id];if(!s)return;s.lastPracticed=Date.now();s.practiceCount=(s.practiceCount||0)+1;put('songs',id,{...s})}
 const songRow=(id,s,extra='',num='')=>`<div class=row>${num?`<span class=n>${num}</span>`:''}<button class=main data-play="${esc(id)}"><span class=t>${esc(s.title||'Untitled')}</span><span class=s>${esc(sub(s))}</span></button>${extra}</div>`;
@@ -202,8 +206,8 @@ function renderEdit(){
   <label for=fD>Song length (m:ss)</label><input id=fD inputmode=numeric placeholder="3:30" value="${esc(fmt(s.dur))}"><p class=hint>The lyrics scroll so they finish in this time, until you change the speed yourself.</p>
   <label for=fN>Chord notes</label><textarea id=fN rows=4 placeholder="V: G D C   Ch: Am F C G">${esc(s.chords||'')}</textarea>
   <label for=fU>Link to a full-length recording</label><input id=fU type=url inputmode=url placeholder="Paste a Google Drive, iCloud or YouTube link" value="${esc(s.link||'')}"><p class=hint>For long recordings: upload them anywhere you like, then paste the share link here. It opens from the ⋯ menu while you play.</p>
-  <label>Short clip in the app (up to about 1 minute)</label>${s.rec?`<div>${media(s.rec)}<p class=hint>${esc(s.rec.name||'Recording')}, added ${new Date(s.rec.at).toLocaleDateString()}</p></div>`:'<p class=hint>No recording yet.</p>'}
-  ${view.id?`<div class=bar><label class=pri style="margin:0;padding:10px 14px;border-radius:10px;cursor:pointer">● Record a video now<input type=file id=fV accept="video/*" capture="user" hidden></label><label style="margin:0;padding:10px 14px;border-radius:10px;border:1px solid var(--line);cursor:pointer;font-weight:400">Choose a file<input type=file id=fR accept="audio/*,video/*" hidden></label></div><p class=hint id=rmsg>“Record a video now” opens your phone’s camera. Stop recording and tap Use Video, and it’s saved to this song.</p>${s.rec?'<button id=rmrec>Remove recording</button>':''}`:'<p class=hint>Save the song first, then you can add a recording.</p>'}
+  <label>Short clip in the app (up to about 1 minute)</label>${recsOf(s).length?takeList(s,'rmtake'):'<p class=hint>No recordings yet.</p>'}
+  ${view.id?`<div class=bar><label class=pri style="margin:0;padding:10px 14px;border-radius:10px;cursor:pointer">● Record a video now<input type=file id=fV accept="video/*" capture="user" hidden></label><label style="margin:0;padding:10px 14px;border-radius:10px;border:1px solid var(--line);cursor:pointer;font-weight:400">Choose a file<input type=file id=fR accept="audio/*,video/*" hidden></label></div><p class=hint id=rmsg>“Record a video now” opens your phone’s camera. Stop recording and tap Use Video, and it’s saved to this song.</p>`:'<p class=hint>Save the song first, then you can add a recording.</p>'}
   <label for=fL>Lyrics</label>${s.title?`<p class=hint style="margin:0 0 6px"><a href="https://www.google.com/search?q=${esc(encodeURIComponent((s.title+' '+(s.artist||'')).trim()+' lyrics'))}" target=_blank rel=noopener>Find the lyrics online ↗</a> then copy them and paste them below.</p>`:''}<textarea id=fL rows=16 placeholder="Paste the lyrics here">${esc(s.text||'')}</textarea>
   <details><summary>How to add chords inside the lyrics</summary><p class=hint>Put a line of chords above the words, like<br><code>G&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;D</code><br><code>Hey, it's me</code><br>or put chords in brackets inside the words: <code>[G]Hey, it's [D]me</code>. A line like <code>Chorus</code> or <code>[Bridge]</code> becomes a pink section label. Chord lines show in teal and can be hidden while you play.</p></details>
   <div class=bar><button class=pri id=save>Save song</button>${view.id?'<button id=delsong>Delete song</button>':''}</div>`;
@@ -245,7 +249,7 @@ let armed=null;const twice=(b,label,fn)=>{if(armed===b){fn();armed=null}else{arm
 document.addEventListener('change',async e=>{if(!/^f[RV]2?$/.test(e.target.id)||!e.target.files[0])return;const inPlay=/2$/.test(e.target.id),f=e.target.files[0],m=inPlay?$('#wl'):$('#rmsg'),id=inPlay?P.list[P.i]:view.id;
   if(!assets){m.textContent='Recordings could not be saved on this phone.';return}
   m.textContent='Uploading… keep this screen open.';
-  try{const r=await assets.upload(f);const s=S.songs[id];const old=s.rec;s.rec={id:r.id,type:r.contentType||f.type,name:f.name,at:Date.now()};await put('songs',id,{...s});if(old)try{await assets.delete(old.id)}catch(e){}if(inPlay){m.textContent='Recording saved ✓';$('#rc').hidden=false}else render()}
+  try{const r=await assets.upload(f);await addRec(id,r,f);if(inPlay){m.textContent='Recording saved ✓';$('#rc').hidden=false;$('#rc').textContent='Recordings ('+recsOf(S.songs[id]).length+')'}else render()}
   catch(err){m.textContent=/audio/.test(f.type)?'That audio file type wasn’t accepted. Try recording a short video instead, which always works.':'Couldn’t upload that file ('+(err&&err.message||'error')+').'}});
 document.addEventListener('input',e=>{
   if(e.target.id==='q'){q=e.target.value;renderList()}
@@ -266,7 +270,7 @@ $('#app').addEventListener('click',e=>{
     st.songs=a;put('sets',view.id,st);render()}
   else if(d.done){markPracticed(d.done);render()}
   else if(d.pracgo!==undefined){openPlay(practiceList().slice(0,5).map(x=>x[0]),0)}
-  else if(b.id==='rmrec')twice(b,'remove',()=>{const s=S.songs[view.id];const id=s.rec.id;delete s.rec;put('songs',view.id,{...s});try{assets&&assets.delete(id)}catch(e){}render()});
+  else if(b.classList.contains('rmtake'))twice(b,'delete',()=>{delRec(view.id,b.dataset.rid);render()});
   else if(b.id==='sync')syncBtn(b);
   else if(d.iadd){const x=S.ideas[d.iadd];if(x){const id='s'+uid();put('songs',id,{title:x.title,artist:x.artist||'',capo:x.capo||'',chords:x.chords||'',text:'',speed:6,tr:0});put('ideas',d.iadd,{...x,status:'added'});note('Added '+x.title+' ✓ Send Claude the lyrics and chords.');render()}}
   else if(d.ino){const x=S.ideas[d.ino];if(x){put('ideas',d.ino,{...x,status:'no'});render()}}
@@ -297,7 +301,7 @@ function load(){stop();metBtn();const s=song(),n=s.tr||0;
   const L=$('#lyr');L.className='lyr';L.style.fontSize=prefs.font+'px';L.style.lineHeight=1.35;
   L.innerHTML=cc+(s.text?.trim()?lyrics(s.text,n,prefs.chords):`<div class=empty>No lyrics yet. Tap ⋯ then Edit song to paste them in.</div>`);
   const nx=S.songs[P.list[P.i+1]];$('#end').textContent=nx?'End of song. Next up: '+nx.title+' (tap ›)':'End of the list.';
-  $('#rc').hidden=!s.rec;const rl=$('#rl');rl.hidden=!/^https:\/\//.test(s.link||'');if(!rl.hidden)rl.href=s.link;$('#rcp').innerHTML='';
+  $('#rc').hidden=!recsOf(s).length;$('#rc').textContent='Recordings ('+recsOf(s).length+')';const rl=$('#rl');rl.hidden=!/^https:\/\//.test(s.link||'');if(!rl.hidden)rl.href=s.link;$('#rcp').innerHTML='';
   $('#tch').textContent='Chords: '+(prefs.chords?'on':'off');P.teach=null;$('#teachmsg').hidden=true;P.el=0;collect();$('#lyr').classList.toggle('beat',beat()||timed());pv.scrollTop=0;if(beat()||timed()){P.line=0;place();P.line=-4/(s.bpl||8)}showSpd()}
 const lvl=()=>song().speed||6;
 const beat=()=>false;
@@ -385,16 +389,16 @@ async function liveStart(){
   document.getElementById('livestop').addEventListener('click',e=>{e.stopPropagation();mr.stop()});
   mr.start(1000);if(!P.on)toggle();
 }
-async function saveRec(id,f){if(!assets)throw new Error('no storage');const r=await assets.upload(f);const s=S.songs[id];const old=s.rec;s.rec={id:r.id,type:r.contentType||f.type,name:f.name,at:Date.now()};await put('songs',id,{...s});if(old)try{await assets.delete(old.id)}catch(e){}}
+async function saveRec(id,f){if(!assets)throw new Error('no storage');const r=await assets.upload(f);await addRec(id,r,f);$('#rc').textContent='Recordings ('+recsOf(S.songs[id]).length+')'}
 on('#live',()=>{if(LR)LR.mr.stop();else liveStart()});
 on('#x',close);on('#go',toggle);on('#go2',()=>{if(P.teach){P.teach=null;$('#teachmsg').hidden=true;load();return}toggle()});on('#sm',()=>speed(-1));on('#spp',()=>speed(1));on('#pr',()=>step(-1));on('#nx',()=>step(1));
 on('#fm',()=>font(-2));on('#fp',()=>font(2));on('#more',()=>{$('#tray').hidden=!$('#tray').hidden});
 on('#fit',()=>{const id=P.list[P.i],s=S.songs[id];if(!s)return;s.speedSet=false;showSpd();putSoon('songs',id)});
 on('#tch',()=>{prefs.chords=!prefs.chords;saveP();load()});on('#trm',()=>shift(-1));on('#trp',()=>shift(1));
 on('#pd',()=>{markPracticed(P.list[P.i]);$('#pd').textContent='✓ Logged';setTimeout(()=>$('#pd').textContent='✓ Practiced today',1500)});
-on('#rc',()=>{const s=song();$('#rcp').innerHTML=$('#rcp').innerHTML?'':(s.rec?media(s.rec)+'<button id=delrec style="margin-top:8px;background:#3a1020;border-color:#e0245e;color:#fff">🗑 Delete recording</button>':'');
-  const b=$('#delrec');if(b)b.addEventListener('click',e=>{e.stopPropagation();if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Tap again to delete';return}
-    const id=P.list[P.i],x=S.songs[id];const rid=x.rec&&x.rec.id;delete x.rec;put('songs',id,{...x});try{rid&&assets&&assets.delete(rid)}catch(e){}$('#rcp').innerHTML='';$('#rc').hidden=true;$('#wl').textContent='Recording deleted.'})});
+on('#rc',()=>{const s=song();$('#rcp').innerHTML=$('#rcp').innerHTML?'':takeList(s,'deltake');
+  $('#rcp').querySelectorAll('.deltake').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Tap again to delete';return}
+    const sid=P.list[P.i];delRec(sid,b.dataset.rid);const n=recsOf(S.songs[sid]).length;b.closest('.take').remove();$('#rc').textContent='Recordings ('+n+')';if(!n){$('#rcp').innerHTML='';$('#rc').hidden=true}$('#wl').textContent='Take deleted.'}))});
 on('#ed',()=>{const id=P.list[P.i];close();view={n:'edit',id,from:view};render();scrollTo(0,0)});
 pv.addEventListener('click',e=>{if(P.teach)return teachTap();
   if(timed()){const r=e.target.closest('#lyr>div'),i=rows.indexOf(r),s=song();if(i>=0){T0=s.times[i+1]/(s.rate||1);P.el=T0;P.line=i;place();if(!P.on)start()}else toggle();return}
