@@ -371,7 +371,7 @@ on('#wm',()=>wAdj(-2));on('#wp',()=>wAdj(2));
 let LR=null;
 async function liveStart(){
   const id=P.list[P.i];$('#tray').hidden=true;
-  let st;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:true})}
+  let st;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:MODE==='phone'?1280:640},height:{ideal:MODE==='phone'?720:480}},audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2},sampleRate:{ideal:48000}}})}
   catch(e){note('The camera couldn’t open here. Use the app from your home screen, or allow camera access.');$('#wl').textContent='Camera couldn’t open here. Try the phone app from your home screen, and allow camera access.';$('#tray').hidden=false;return}
   const box=document.createElement('div');box.id='livebox';box.style.cssText='position:fixed;bottom:calc(env(safe-area-inset-bottom) + 16px);right:8px;width:96px;touch-action:none;z-index:30;border:2px solid #e0245e;border-radius:10px;overflow:hidden;background:#000';
   box.innerHTML='<video autoplay muted playsinline style="width:100%;display:block;transform:scaleX(-1)"></video><button id=livestop style="width:100%;min-height:36px;background:#e0245e;color:#fff;border:0;font-weight:700;font-size:15px">■ Stop <span id=livet>0:00</span></button>';
@@ -380,7 +380,7 @@ async function liveStart(){
    box.addEventListener('pointermove',e=>{if(sx==null)return;const x=Math.max(0,Math.min(innerWidth-box.offsetWidth,ox+e.clientX-sx)),y=Math.max(0,Math.min(innerHeight-box.offsetHeight,oy+e.clientY-sy));box.style.left=x+'px';box.style.top=y+'px';box.style.right='auto';box.style.bottom='auto'});
    box.addEventListener('pointerup',()=>{sx=null})}
   const type=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
-  const mr=new MediaRecorder(st,type?{mimeType:type,videoBitsPerSecond:600000}:{});const parts=[];mr.ondataavailable=e=>e.data.size&&parts.push(e.data);
+  const mr=new MediaRecorder(st,type?{mimeType:type,videoBitsPerSecond:MODE==='phone'?2500000:600000,audioBitsPerSecond:MODE==='phone'?256000:160000}:{audioBitsPerSecond:192000});const parts=[];mr.ondataavailable=e=>e.data.size&&parts.push(e.data);
   const t0=Date.now(),iv=setInterval(()=>{const t=(Date.now()-t0)/1000;$('#livet').textContent=fmt(Math.max(1,t))},500);
   LR={mr,st,box,iv,id};
   mr.onstop=async()=>{clearInterval(iv);st.getTracks().forEach(t=>t.stop());box.remove();LR=null;
