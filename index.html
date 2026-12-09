@@ -53,6 +53,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--mut);font-size:14px;mi
 .lyr.mono{font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
 .tab{white-space:pre;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace;font-size:.62em;line-height:1.25;overflow-x:auto;color:#e6e6e6}
 .ch.tab{color:#ffc24d;font-weight:700}
+.tabs{flex-wrap:wrap}.tabs button{flex:1 0 30%}.tun{text-align:center;padding:6px 0 20px}.tun .big{font-size:88px;font-weight:800;line-height:1;margin:14px 0 2px}.tun .big sub{font-size:28px;color:var(--mut)}.tun .hz{color:var(--mut);font-size:15px;min-height:1.3em}.tun .say{font-size:30px;line-height:1.15;font-weight:800;margin:12px 0;min-height:1.3em}.tun .say.ok{color:#3ddc84}.tun .say.tup{color:#ffc24d}.say small{font-size:17px;font-weight:600}.tun .say.tdn{color:#ff7a59}.meter{position:relative;height:46px;border-radius:10px;background:linear-gradient(90deg,#3a1408,#2a2410 40%,#0f3a22 47%,#0f3a22 53%,#2a2410 60%,#3a1408);margin:10px 4px}.meter i{position:absolute;top:-4px;bottom:-4px;width:6px;margin-left:-3px;border-radius:3px;background:#fff;left:50%;transition:left .12s;opacity:.25}.meter i.live{opacity:1}.meter b{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#3ddc84}.mlab{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin:0 4px}.strs{display:flex;gap:6px;margin:16px 0}.strs button{flex:1;min-width:0;padding:10px 0;font-weight:700}.strs .on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.strs .hit{border-color:#3ddc84;color:#3ddc84}
 .idea{border:1px solid #333;border-radius:12px;padding:12px 14px;margin:10px 0}.idea p{margin:6px 0 4px;line-height:1.4}.ich{color:#ffc24d;font-weight:700;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace;margin-top:4px}
 .pbpm{color:#a9a9b3;cursor:pointer}.pbpm .dot{display:inline-block;color:#ffc24d;opacity:.25}#play.on .pbpm .dot{animation:blink var(--bt,1s) steps(1) infinite}@keyframes blink{0%{opacity:1}30%{opacity:.25}}
 .ch{color:#ffc24d;font-weight:700;font-family:"Atkinson Hyperlegible Mono",ui-monospace,monospace}
@@ -167,7 +168,9 @@ function render(){
   if(view.n==='set'&&S.sets[view.id])return renderSet();
   view={n:'home'};
   const sets=setsSorted(),songs=songsSorted();
-  let h=`<h1>Stage Lyrics</h1><div class=tabs><button data-tab=sets class="${tab==='sets'?'on':''}">Set lists</button><button data-tab=songs class="${tab==='songs'?'on':''}">All songs (${songs.length})</button><button data-tab=prac class="${tab==='prac'?'on':''}">Practice</button><button data-tab=ideas class="${tab==='ideas'?'on':''}">Ideas 💡</button></div>`;
+  let h=`<h1>Stage Lyrics</h1><div class=tabs><button data-tab=sets class="${tab==='sets'?'on':''}">Set lists</button><button data-tab=songs class="${tab==='songs'?'on':''}">All songs (${songs.length})</button><button data-tab=prac class="${tab==='prac'?'on':''}">Practice</button><button data-tab=ideas class="${tab==='ideas'?'on':''}">Ideas 💡</button><button data-tab=tune class="${tab==='tune'?'on':''}">Tuner 🎸</button></div>`;
+  if(tab!=='tune')tunerStop();
+  if(tab==='tune'){$('#app').innerHTML=h+renderTuner();return}
   if(tab==='ideas'){$('#app').innerHTML=h+renderIdeas();return}
   if(tab==='prac'){const l=practiceList();
     $('#app').innerHTML=h+`<p class=hint>Songs you haven’t practiced in the longest time come first. Tap ✓ Practiced today in the ⋯ menu while playing, or tick one here.</p><div class=bar><button class=pri data-pracgo>▶ Practice the 5 most overdue</button></div>`+l.map(([id,s])=>songRow(id,s,`<button class=sm data-done="${esc(id)}" aria-label="Mark practiced today">✓</button>`)).join('');return}
@@ -214,6 +217,68 @@ function renderEdit(){
 }
 
 
+// ---- Guitar tuner (standard tuning) ----
+const STR=[['E',2,82.41],['A',2,110.00],['D',3,146.83],['G',3,196.00],['B',3,246.94],['E',4,329.63]];
+const NN=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const T={on:false,lock:null,f:0,hist:[],lastHeard:0,str:null,cents:0,raf:0,msg:''};
+function renderTuner(){return `<div class=tun><p class=hint>Pluck one string and let it ring. The app listens through your microphone and tells you which way to turn the peg. Tap a string below to tune to it, or leave it on Auto.</p>
+  <div class=strs>${STR.map((x,i)=>`<button data-str=${i} id=str${i}>${i===5?'e':x[0]}</button>`).join('')}</div>
+  <div class=big id=tnote>–</div><div class=hz id=thz></div>
+  <div class=meter><b></b><i id=tneedle></i></div><div class=mlab><span>flat</span><span>in tune</span><span>sharp</span></div>
+  <div class=say id=tsay></div>
+  <div class=bar style="justify-content:center"><button class=pri id=tgo style="min-width:200px">${T.on?'■ Stop listening':'🎤 Start tuner'}</button></div>
+  <p class=hint id=tmsg>${esc(T.msg)}</p></div>`}
+async function tunerStart(){
+  T.msg='';const m=$('#tmsg');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){T.msg='This browser can’t use the microphone here. Open the app from your home screen or in Safari.';if(m)m.textContent=T.msg;return}
+  try{
+    T.ctx=T.ctx||new (window.AudioContext||window.webkitAudioContext)();await T.ctx.resume();
+    T.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }catch(e){
+    T.msg=e&&e.name==='NotAllowedError'?'Microphone access was blocked. To fix it on iPhone: Settings › Safari › Microphone › Allow (or tap “aA” in Safari’s address bar › Website Settings › Microphone). Then tap Start tuner again.':e&&e.name==='NotFoundError'?'No microphone was found on this device.':'Couldn’t start the microphone ('+(e&&e.message||e)+').';
+    if(m)m.textContent=T.msg;return}
+  T.src=T.ctx.createMediaStreamSource(T.stream);T.an=T.ctx.createAnalyser();T.an.fftSize=4096;T.src.connect(T.an);
+  T.buf=new Float32Array(T.an.fftSize);T.on=true;T.hist=[];T.f=0;T.str=null;
+  if($('#tgo'))$('#tgo').textContent='■ Stop listening';if(m)m.textContent='Listening… pluck a string.';
+  const loop=()=>{if(!T.on)return;T.raf=requestAnimationFrame(loop);const now=performance.now();if(now-(T.last||0)<50)return;T.last=now;tunerTick(now)};loop()}
+function tunerStop(){if(!T.on&&!T.stream)return;T.on=false;cancelAnimationFrame(T.raf);
+  try{T.src&&T.src.disconnect()}catch(e){}try{T.stream&&T.stream.getTracks().forEach(t=>t.stop())}catch(e){}T.stream=null;
+  try{T.ctx&&T.ctx.suspend()}catch(e){}
+  if($('#tgo'))$('#tgo').textContent='🎤 Start tuner';if($('#tmsg'))$('#tmsg').textContent='';T.f=0;tunerDraw()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)tunerStop()});
+// YIN pitch detection: returns Hz or 0
+function detectPitch(b,sr){
+  let rms=0;for(let i=0;i<b.length;i++)rms+=b[i]*b[i];rms=Math.sqrt(rms/b.length);if(rms<0.008)return 0;
+  const W=2048,maxT=Math.min(Math.floor(sr/65),b.length-W),minT=Math.floor(sr/1000),d=new Float32Array(maxT+1);
+  for(let t=1;t<=maxT;t++){let s=0;for(let i=0;i<W;i++){const x=b[i]-b[i+t];s+=x*x}d[t]=s}
+  let run=0;d[0]=1;for(let t=1;t<=maxT;t++){run+=d[t];d[t]=run?d[t]*t/run:1}
+  let tau=-1;for(let t=minT;t<=maxT;t++){if(d[t]<0.15){while(t+1<=maxT&&d[t+1]<d[t])t++;tau=t;break}}
+  if(tau<0)return 0;
+  const a=d[tau-1],c=d[tau],e=tau+1<=maxT?d[tau+1]:c,den=a+e-2*c;const t2=den?tau+(a-e)/(2*den):tau;
+  return sr/t2}
+function tunerTick(now){
+  T.an.getFloatTimeDomainData(T.buf);const f=detectPitch(T.buf,T.ctx.sampleRate);
+  if(f>60&&f<1000){T.hist.push(f);if(T.hist.length>5)T.hist.shift();const h=[...T.hist].sort((x,y)=>x-y);T.f=h[h.length>>1];T.lastHeard=now}
+  else if(now-T.lastHeard>1200){T.f=0;T.hist=[]}
+  tunerDraw()}
+const centsOff=(f,ref)=>1200*Math.log2(f/ref);
+function tunerDraw(){
+  for(let i=0;i<6;i++){const b=$('#str'+i);if(b)b.className=(T.lock===i?'on':'')}
+  const nE=$('#tnote'),hz=$('#thz'),nd=$('#tneedle'),say=$('#tsay');if(!nE)return;
+  if(!T.f){nE.innerHTML=T.lock!=null?`${STR[T.lock][0]}<sub>${T.lock===5?'high':T.lock===0?'low':''}</sub>`:'–';hz.textContent=T.on?'Listening…':'';nd.className='';nd.style.left='50%';say.textContent='';say.className='say';return}
+  const f=T.f;let i=T.lock;
+  if(i==null){let best=1e9;STR.forEach((x,k)=>{const c=Math.abs(centsOff(f,x[2]));if(c<best){best=c;i=k}})}
+  const ref=STR[i][2],c=centsOff(f,ref);
+  const midi=Math.round(69+12*Math.log2(f/440)),heard=NN[(midi%12+12)%12],hc=Math.round(1200*Math.log2(f/(440*Math.pow(2,(midi-69)/12))));
+  nE.innerHTML=`${STR[i][0]}<sub>${i===5?'high':i===0?'low':''}</sub>`;
+  hz.textContent=`Hearing ${heard} ${hc>0?'+':hc<0?'−':''}${Math.abs(hc)} · ${f.toFixed(1)} Hz`;
+  nd.className='live';nd.style.left=(50+Math.max(-50,Math.min(50,c)))+'%';
+  const r=Math.round(c);
+  if(Math.abs(c)<=5){say.textContent='✓ In tune';say.className='say ok'}
+  else if(c<0){say.innerHTML=`▲ Tune UP<br><small>${-r} cents flat</small>`;say.className='say tup'}
+  else{say.innerHTML=`▼ Tune DOWN<br><small>${r} cents sharp</small>`;say.className='say tdn'}
+  const sb=$('#str'+i);if(sb&&T.lock==null)sb.className=Math.abs(c)<=5?'hit':''}
+
 const MODE='phone';
 const SYNCF=['title','artist','capo','chords','text','dur','bpm'];
 function syncBox(html){$('#syncbox').innerHTML=html}
@@ -258,6 +323,8 @@ document.addEventListener('input',e=>{
 $('#app').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.tab){tab=d.tab;render()}
+  else if(b.id==='tgo'){T.on?tunerStop():tunerStart();}
+  else if(d.str!==undefined){T.lock=T.lock===+d.str?null:+d.str;tunerDraw()}
   else if(d.set){view={n:'set',id:d.set};render();scrollTo(0,0)}
   else if(d.home!==undefined){view={n:'home'};render()}
   else if(d.back!==undefined){view=view.from||{n:'home'};render()}
