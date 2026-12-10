@@ -68,7 +68,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--mut);font-size:14px;mi
 .cc .cap{color:#ff6b9a;font-weight:700}
 .empty{color:#a9a9b3;font-size:.6em;margin-top:1em}
 .end{margin-top:2em;color:#a9a9b3;font-size:20px;visibility:hidden}
-.tray{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#0d0d10;border-top:1px solid #222}.tray[hidden]{display:none}
+.tray{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#0d0d10;border-top:1px solid #222;max-height:75dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;flex-shrink:0}.tray[hidden]{display:none}
 .spd{min-width:84px;text-align:center;font-weight:700;font-size:15px}
 body.playing main{display:none}
 .play{height:100dvh}
@@ -146,7 +146,7 @@ function lyrics(text,n,showCh){const L=String(text||'').split(/\r?\n/);let h='';
     h+=/\[[A-G][^\]]*\]/.test(l)?row(inlinePairs(l),n,showCh):`<div>${esc(l)}</div>`}
   return h}
 
-const media=r=>{const u='';return /^video/.test(r.type)?`<video controls playsinline data-rec="${esc(r.id)}" style="width:100%;max-height:50vh"></video>`:`<audio controls data-rec="${esc(r.id)}" style="width:100%"></audio>`};
+const media=r=>{const u='';return /^video/.test(r.type)?`<video controls playsinline data-rec="${esc(r.id)}" style="width:100%;max-height:40vh"></video>`:`<audio controls data-rec="${esc(r.id)}" style="width:100%"></audio>`};
 let assets=null;
 const fmt=t=>t?Math.floor(t/60)+':'+String(Math.round(t%60)).padStart(2,'0'):'';
 const parseDur=v=>{const m=String(v).trim().match(/^(\d+)(?::(\d{1,2}))?$/);return m?(m[2]!==undefined?+m[1]*60+ +m[2]:+m[1]*60):0};
