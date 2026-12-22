@@ -174,22 +174,35 @@ function guessKey(s){let seq=((s.text||'').match(/\[([A-G][^\]\s]*)\]/g)||[]).ma
 const keyOf=s=>moveKey(s.key||guessKey(s),shiftOf(s));
 const parseKey=v=>{const m=/^\s*([A-Ga-g])\s*([#b♯♭]?)\s*(m(?!aj)|min|minor)?/i.exec(v||'');return m?m[1].toUpperCase()+m[2].replace('♯','#').replace('♭','b').toLowerCase()+(m[3]?'m':''):''};
 const kb=s=>{const k=keyOf(s);return[k?`<b class=k>${esc(k)}</b>`:'',s.bpm?esc(s.bpm)+' BPM':''].filter(Boolean).join(' · ')};
-// set list order: keep neighbours in different keys and at different tempos, staying close to the order given
+// set list order: ease in, build, peak with the heavy hitters and explicit songs, then calm down,
+// while keeping neighbours in different keys and at different tempos
+const energyOf=s=>Math.min(5,Math.max(1,+s.energy||3));
+const PEAK=[.6,.87];
+function nightShape(t,long){const p=long?[[0,2.8],[.15,3.2],[.35,4.2],[.44,2.6],[.5,2.4],[.6,4],[.7,5],[.85,5],[.92,2.6],[1,.6]]:[[0,2.8],[.3,3.2],[.6,4.4],[.7,5],[.82,4.8],[.9,2.2],[1,.6]];
+  let k=1;while(k<p.length-1&&t>p[k][0])k++;const[a,x]=p[k-1],[b,y]=p[k];return x+(y-x)*(t-a)/(b-a)}
 const relKey=k=>{const m=/^([A-G][#b]?)(m?)$/.exec(k);return m?(IDX[m[1]]+(m[2]?3:0))%12:-1};
 const nearTempo=(a,b)=>a&&b&&Math.abs(a-b)<=8;
 function setClashes(ids){let key=0,tempo=0;for(let i=1;i<ids.length;i++){const a=S.songs[ids[i-1]],b=S.songs[ids[i]],k=keyOf(a);if(k&&k===keyOf(b))key++;if(nearTempo(+a.bpm,+b.bpm))tempo++}return{key,tempo}}
 function balance(ids){const n=ids.length;if(n<4)return[...ids];
-  const X=ids.map(id=>{const s=S.songs[id],k=keyOf(s);return{k,r:relKey(k),b:+s.bpm||0}});
+  const X=ids.map(id=>{const s=S.songs[id],k=keyOf(s);return{k,r:relKey(k),b:+s.bpm||0,e:energyOf(s),x:!!s.adult}});
+  // a calm song already closing the list keeps its spot
+  // the shape is filled with the energies this list really has, so a mellow list still rises and falls
+  const pos=ids.map((_,i)=>i/(n-1)),want=[];const lv=X.map(x=>x.e).sort((a,b)=>b-a);
+  pos.map((t,i)=>[nightShape(t,n>=30),i]).sort((a,b)=>b[0]-a[0]).forEach(([,i],k)=>{want[i]=lv[k]});
+  const off=pos.map(t=>Math.max(0,PEAK[0]-t,t-PEAK[1]));
+  const at=(s,i)=>{const x=X[s],d=(i-s)/n;return 3*(x.e-want[i])**2+(x.x&&off[i]?6+60*off[i]:0)+8*d*d+(s===n-1&&x.e<=2&&i!==s?20:0)};
   const pair=(a,b)=>(a.k&&a.k===b.k?12:a.r>=0&&a.r===b.r?5:0)+(a.b&&b.b?Math.max(0,1-Math.abs(a.b-b.b)/14)*9:0);
-  const cost=o=>{let c=0;for(let i=0;i<n;i++){const x=X[o[i]],d=i-o[i];c+=.05*d*d;if(i)c+=pair(X[o[i-1]],x);
+  const cost=o=>{let c=0;for(let i=0;i<n;i++){const x=X[o[i]];c+=at(o[i],i);if(i)c+=pair(X[o[i-1]],x);
     if(i>1){const y=X[o[i-1]],z=X[o[i-2]];if(x.k&&x.k===z.k)c+=3;if(x.b&&y.b&&z.b&&Math.max(x.b,y.b,z.b)-Math.min(x.b,y.b,z.b)<=16)c+=6}}return c};
-  let o=ids.map((_,i)=>i),c=cost(o);
-  for(let go=true,turns=0;go&&turns<400;turns++){go=false;let bo=null,bc=c-1e-6;
-    // first and last songs stay put
-    for(let i=1;i<n-1;i++)for(let j=1;j<n-1;j++){if(i===j)continue;const p=[...o];p.splice(j,0,p.splice(i,1)[0]);let v=cost(p);if(v<bc){bc=v;bo=p}
+  const settle=o=>{let c=cost(o);for(let go=true;go;){go=false;let bo=null,bc=c-1e-6;
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++){if(i===j)continue;const p=[...o];p.splice(j,0,p.splice(i,1)[0]);let v=cost(p);if(v<bc){bc=v;bo=p}
       if(j>i){const q=[...o];[q[i],q[j]]=[q[j],q[i]];v=cost(q);if(v<bc){bc=v;bo=q}}}
-    if(bo){o=bo;c=bc;go=true}}
-  return o.map(i=>ids[i])}
+    if(bo){o=bo;c=bc;go=true}}return[c,o]};
+  // two starts: the order given, and songs dealt straight into the shape; keep the better one
+  const dealt=[],left=ids.map((_,i)=>i).sort((a,b)=>X[b].e-X[a].e||a-b);
+  want.map((e,i)=>[e,i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).forEach(([,i],k)=>{dealt[i]=left[k]});
+  const A=settle(ids.map((_,i)=>i)),B=settle(dealt);
+  return(A[0]<=B[0]?A:B)[1].map(i=>ids[i])}
 const sub=s=>[s.capo?('Capo '+s.capo):'',s.artist,s.text?'':'no lyrics yet',tab==='prac'?ago(s.lastPracticed):'',(n=>n?'🎙'+(n>1?n:''):'')(recsOf(s).length)].filter(Boolean).join(' · ');
 const subLine=s=>[kb(s),esc(sub(s))].filter(Boolean).join(' · ');
 const practiceList=()=>songsSorted().sort((a,b)=>(a[1].lastPracticed||0)-(b[1].lastPracticed||0));
@@ -229,7 +242,7 @@ function renderSet(){
   const st=S.sets[view.id],ids=(st.songs||[]).filter(x=>S.songs[x]);const out=songsSorted().filter(([id])=>!ids.includes(id));
   $('#app').innerHTML=`<button class=ghost data-home>‹ Set lists</button>
   <label for=sn>Set list name</label><input id=sn value="${esc(st.name||'')}">
-  <div class=bar><button class=pri data-playset>▶ Play from the top</button>${ids.length>3?'<button data-mix>🔀 Mix keys and tempos</button>':''}${st.prev?'<button data-unmix>↶ Undo mix</button>':''}</div>${ids.length>1?mixLine(ids):''}
+  <div class=bar><button class=pri data-playset>▶ Play from the top</button>${ids.length>3?'<button data-mix>🔀 Arrange for the night</button>':''}${st.prev?'<button data-unmix>↶ Undo arrange</button>':''}</div>${ids.length>1?mixLine(ids):''}
   ${ids.map((id,i)=>songRow(id,S.songs[id],`<button class=sm data-up=${i} aria-label="Move up">↑</button><button class=sm data-dn=${i} aria-label="Move down">↓</button><button class=sm data-rm=${i} aria-label="Remove from set">✕</button>`,i+1)).join('')||'<p class=hint>No songs in this set yet. Add some below.</p>'}
   <details ${ids.length?'':'open'}><summary>Add songs to this set (${out.length})</summary>${out.map(([id,s])=>`<div class=row><button class=main data-add="${esc(id)}"><span class=t>+ ${esc(s.title)}</span><span class=s>${subLine(s)}</span></button></div>`).join('')}</details>
   <div class=bar style="margin-top:30px"><button id=delset>Delete this set list</button></div>`;
@@ -241,6 +254,8 @@ function renderEdit(){
   <label for=fA>Artist</label><input id=fA value="${esc(s.artist||'')}">
   <label for=fC>Capo</label><input id=fC inputmode=numeric placeholder="Leave empty for no capo" value="${esc(s.capo||'')}">
   <label for=fK>Key people hear</label><input id=fK autocapitalize=characters placeholder="G or Bbm" value="${esc(view.id?keyOf(s):'')}"><p class=hint>Your capo is already counted: G shapes with capo 2 sound in A.</p>
+  <label for=fE>Energy</label><select id=fE style="width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit">${['Calm','Mellow','Steady','High','Heavy hitter'].map((w,i)=>`<option value=${i+1} ${energyOf(s)===i+1?'selected':''}>${i+1} · ${w}</option>`).join('')}</select>
+  <label style="display:flex;align-items:center;gap:10px;font-weight:400;min-height:44px"><input type=checkbox id=fX style="width:22px;height:22px;flex:none" ${s.adult?'checked':''}>Explicit, save it for the peak of the night</label>
   <label for=fD>Song length (m:ss)</label><input id=fD inputmode=numeric placeholder="3:30" value="${esc(fmt(s.dur))}"><p class=hint>The lyrics scroll so they finish in this time, until you change the speed yourself.</p>
   <label for=fN>Chord notes</label><textarea id=fN rows=4 placeholder="V: G D C   Ch: Am F C G">${esc(s.chords||'')}</textarea>
   <label for=fU>Link to a full-length recording</label><input id=fU type=url inputmode=url placeholder="Paste a Google Drive, iCloud or YouTube link" value="${esc(s.link||'')}"><p class=hint>For long recordings: upload them anywhere you like, then paste the share link here. It opens from the ⋯ menu while you play.</p>
@@ -315,7 +330,7 @@ function tunerDraw(){
   const sb=$('#str'+i);if(sb&&T.lock==null)sb.className=Math.abs(c)<=5?'hit':''}
 
 const MODE='phone';
-const SYNCF=['title','artist','capo','chords','text','dur','bpm','key'];
+const SYNCF=['title','artist','capo','chords','text','dur','bpm','key','energy','adult'];
 function syncBox(html){$('#syncbox').innerHTML=html}
 async function syncBtn(b){
   if(MODE!=='phone'){const o={songs:{},sets:S.sets,ideas:S.ideas||{}};for(const[id,x]of Object.entries(S.songs))o.songs[id]=Object.fromEntries(SYNCF.filter(k=>x[k]!==undefined).map(k=>[k,x[k]]));
@@ -368,8 +383,8 @@ $('#app').addEventListener('click',e=>{
   else if(d.playset!==undefined){openPlay((S.sets[view.id].songs||[]).filter(x=>S.songs[x]),0)}
   else if(d.add){const st=S.sets[view.id];st.songs=[...(st.songs||[]).filter(x=>S.songs[x]),d.add];put('sets',view.id,st);render()}
   else if(d.mix!==undefined){const st=S.sets[view.id],a=(st.songs||[]).filter(x=>S.songs[x]),m=balance(a);
-    if(m.join()===a.join()){note('This order is already well mixed.');return}
-    st.prev=a;st.songs=m;put('sets',view.id,st);note('Mixed ✓ Your first and last songs stayed put. Tap Undo mix to go back.');render()}
+    if(m.join()===a.join()){note('This order already works well.');return}
+    st.prev=a;st.songs=m;put('sets',view.id,st);note('Arranged ✓ It builds to a peak, then calms down. Tap Undo arrange to go back.');render()}
   else if(d.unmix!==undefined){const st=S.sets[view.id],p=st.prev||[],now=st.songs||[];st.songs=[...p.filter(x=>now.includes(x)),...now.filter(x=>!p.includes(x))];delete st.prev;put('sets',view.id,st);note('Back to your earlier order ✓');render()}
   else if(d.up||d.dn||d.rm){const st=S.sets[view.id],a=(st.songs||[]).filter(x=>S.songs[x]);const i=+(d.up||d.dn||d.rm);
     if(d.rm)a.splice(i,1);else{const j=d.up?i-1:i+1;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]]}
@@ -389,6 +404,7 @@ $('#app').addEventListener('click',e=>{
   else if(b.id==='delsong')twice(b,'delete',()=>{put('songs',view.id,null);view=view.from?.n==='set'?view.from:{n:'home'};render()});
   else if(b.id==='save'){const id=view.id||('song-'+uid()),old=S.songs[id]||{speed:6,tr:0};
     const v=k=>$(k).value;const kt=v('#fK').trim(),kp=parseKey(kt),K={};if(kt!==keyOf(old)){if(kp)K.key=moveKey(kp,-((parseInt(v('#fC'),10)||0)+(old.tr||0)));else delete old.key}
+    if(+v('#fE')!==energyOf(old))K.energy=+v('#fE');if($('#fX').checked!==!!old.adult)K.adult=$('#fX').checked;
     put('songs',id,{...old,...K,title:v('#fT').trim()||'Untitled',artist:v('#fA').trim(),capo:v('#fC').trim(),chords:v('#fN'),text:v('#fL'),dur:parseDur(v('#fD')),link:/^https:\/\//.test(v('#fU').trim())?v('#fU').trim():'',updated:Date.now()});
     view=view.from||{n:'home'};render()}
 });
@@ -527,7 +543,7 @@ document.addEventListener('keydown',e=>{if($('#play').hidden||/INPUT|TEXTAREA/.t
   else if(k==='ArrowUp'||k==='PageUp'){e.preventDefault();pv.scrollBy({top:-pv.clientHeight*.45})}else if(k==='Escape')close()});
 
 
-const CONTENT=['title','artist','capo','chords','text','dur','bpm','key'];
+const CONTENT=['title','artist','capo','chords','text','dur','bpm','key','energy','adult'];
 let SRV={songs:{},sets:{}};try{SRV=JSON.parse(localStorage.getItem(LS+'.srv'))||SRV}catch(e){}
 function markLocal(col,id,body){if(!body)return;const sv=SRV[col]&&SRV[col][id];
   if(col==='sets'){if(!sv||JSON.stringify({n:body.name,s:body.songs,o:body.order})!==JSON.stringify({n:sv.name,s:sv.songs,o:sv.order})){body.local=1;S[col][id]=body;cache()}return}
